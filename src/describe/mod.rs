@@ -127,15 +127,13 @@ pub fn describe<L: Language>(pattern: &CronPattern, lang: &L) -> String {
 /// Helper function to determine if a component is fully set (like a wildcard `*`).
 fn is_all_set(component: &CronComponent) -> bool {
     // We can't just check for a wildcard flag anymore.
-    // A component is "all set" if every possible value is included.
-    if component.step != 1 {
-        return false;
-    }
+    // A component is "all set" if every possible value is included, which a
+    // stepped list such as `*/2,1-59/2` can be too.
     let total_values = (component.max - component.min + 1) as usize;
     // Handle large ranges efficiently
     if total_values > 10000 {
         // Heuristic for very large ranges like year
-        return component.from_wildcard;
+        return component.step == 1 && component.from_wildcard;
     }
     let set_values = (component.min..=component.max)
         .filter(|i| component.is_bit_set(*i, ALL_BIT).unwrap_or(false)) // Corrected
@@ -143,17 +141,22 @@ fn is_all_set(component: &CronComponent) -> bool {
     total_values == set_values
 }
 
-/// Whether the values of a component are exactly those of `*/step`, so the
-/// component can be described as "every `step`". `0-10/2` and `*/15,7` also
-/// have a step but other values, so they are described by their values. A
-/// step wider than the field, like `*/100` for minutes, gives one value only.
-fn is_every_step(component: &CronComponent, vals: &[u16]) -> bool {
-    component.step > 1
-        && component.step <= component.max - component.min
+/// The step N when a stepped component holds exactly the values of `*/N`, so
+/// it can be described as "every N". `0-10/2` and `*/15,7` also have a step
+/// but other values, so they are described by their values. A step wider than
+/// the field, like `*/100` for minutes, gives one value only. N is read from
+/// the values, since a list such as `*/3,*/6` keeps only its last step.
+fn every_step(component: &CronComponent, vals: &[u16]) -> Option<u16> {
+    if component.step <= 1 || vals.len() < 2 || vals[0] != component.min {
+        return None;
+    }
+    let step = vals[1] - vals[0];
+    let is_every = step > 1
         && vals
             .iter()
             .copied()
-            .eq((component.min..=component.max).step_by(component.step as usize))
+            .eq((component.min..=component.max).step_by(step as usize));
+    is_every.then_some(step)
 }
 
 fn describe_time<L: Language>(pattern: &CronPattern, lang: &L) -> String {
@@ -171,11 +174,10 @@ fn describe_time<L: Language>(pattern: &CronPattern, lang: &L) -> String {
     if is_default_seconds && is_all_set(&pattern.minutes) && is_all_set(&pattern.hours) {
         return lang.every_minute().to_string();
     }
-    if is_default_seconds
-        && is_every_step(&pattern.minutes, &min_vals)
-        && is_all_set(&pattern.hours)
-    {
-        return lang.at_phrase(&lang.every_x_minutes(pattern.minutes.step));
+    if is_default_seconds && is_all_set(&pattern.hours) {
+        if let Some(step) = every_step(&pattern.minutes, &min_vals) {
+            return lang.at_phrase(&lang.every_x_minutes(step));
+        }
     }
 
     // Handle specific HH:MM time
@@ -188,8 +190,8 @@ fn describe_time<L: Language>(pattern: &CronPattern, lang: &L) -> String {
         let time_str = lang.time_of_day(hour_vals[0], min_vals[0], None);
 
         if !is_default_seconds {
-            if is_every_step(&pattern.seconds, &sec_vals) {
-                return lang.at_time_and_every_x_seconds(&time_str, pattern.seconds.step);
+            if let Some(step) = every_step(&pattern.seconds, &sec_vals) {
+                return lang.at_time_and_every_x_seconds(&time_str, step);
             }
             if sec_vals.len() == 1 {
                 return lang.at_time(&lang.time_of_day(
@@ -206,8 +208,8 @@ fn describe_time<L: Language>(pattern: &CronPattern, lang: &L) -> String {
     // Special case: "* 0 * * *" -> "Every minute past hour 0"
     // When minutes are all set (wildcard) and hours are specific (not all set)
     if is_default_seconds && is_all_set(&pattern.minutes) && !is_all_set(&pattern.hours) {
-        if is_every_step(&pattern.hours, &hour_vals) {
-            return lang.every_past_every_x_hours_phrase(lang.every_minute(), pattern.hours.step);
+        if let Some(step) = every_step(&pattern.hours, &hour_vals) {
+            return lang.every_past_every_x_hours_phrase(lang.every_minute(), step);
         }
         let hour_desc = lang.past_hour_phrase(&format_number_list(&hour_vals, lang));
         return lang.every_past_phrase(lang.every_minute(), &hour_desc);
@@ -216,9 +218,8 @@ fn describe_time<L: Language>(pattern: &CronPattern, lang: &L) -> String {
     // Special case: "* * 0 * * *" -> "Every second past hour 0"
     // When seconds and minutes are all set (wildcard) and hours are specific (not all set)
     if is_every_second && is_all_set(&pattern.minutes) && !is_all_set(&pattern.hours) {
-        if is_every_step(&pattern.hours, &hour_vals) {
-            return lang
-                .every_past_every_x_hours_phrase(lang.every_second_phrase(), pattern.hours.step);
+        if let Some(step) = every_step(&pattern.hours, &hour_vals) {
+            return lang.every_past_every_x_hours_phrase(lang.every_second_phrase(), step);
         }
         let hour_desc = lang.past_hour_phrase(&format_number_list(&hour_vals, lang));
         return lang.every_past_phrase(lang.every_second_phrase(), &hour_desc);
@@ -230,18 +231,18 @@ fn describe_time<L: Language>(pattern: &CronPattern, lang: &L) -> String {
     if is_every_second {
         parts.push(lang.every_second_phrase().to_string());
     } else if !is_default_seconds {
-        if is_every_step(&pattern.seconds, &sec_vals) {
-            parts.push(lang.every_x_seconds(pattern.seconds.step));
+        if let Some(step) = every_step(&pattern.seconds, &sec_vals) {
+            parts.push(lang.every_x_seconds(step));
         } else {
             parts.push(lang.second_phrase(&format_number_list(&sec_vals, lang)));
         }
     }
 
-    if is_every_step(&pattern.minutes, &min_vals) {
-        parts.push(lang.every_x_minutes(pattern.minutes.step));
+    if let Some(step) = every_step(&pattern.minutes, &min_vals) {
+        parts.push(lang.every_x_minutes(step));
     } else if !is_all_set(&pattern.minutes) {
         let min_desc = lang.minute_phrase(&format_number_list(&min_vals, lang));
-        if is_all_set(&pattern.hours) && pattern.hours.step == 1 {
+        if is_all_set(&pattern.hours) {
             parts.push(lang.minute_past_every_hour_phrase(&min_desc));
         } else {
             parts.push(min_desc);
@@ -249,8 +250,8 @@ fn describe_time<L: Language>(pattern: &CronPattern, lang: &L) -> String {
     }
 
     if !is_all_set(&pattern.hours) {
-        if is_every_step(&pattern.hours, &hour_vals) {
-            parts.push(lang.every_x_hours(pattern.hours.step));
+        if let Some(step) = every_step(&pattern.hours, &hour_vals) {
+            parts.push(lang.every_x_hours(step));
         } else {
             parts.push(lang.hour_phrase(&format_number_list(&hour_vals, lang)));
         }
@@ -438,8 +439,8 @@ fn describe_month<L: Language>(pattern: &CronPattern, lang: &L) -> String {
     let month_names = lang.month_names();
 
     let values = pattern.months.get_set_values(ALL_BIT);
-    if is_every_step(&pattern.months, &values) {
-        return lang.in_phrase(&lang.every_x_months(pattern.months.step));
+    if let Some(step) = every_step(&pattern.months, &values) {
+        return lang.in_phrase(&lang.every_x_months(step));
     }
 
     let list = values
@@ -455,8 +456,8 @@ fn describe_year<L: Language>(pattern: &CronPattern, lang: &L) -> String {
     }
 
     let values = pattern.years.get_set_values(ALL_BIT);
-    if is_every_step(&pattern.years, &values) {
-        return lang.in_phrase(&lang.every_x_years(pattern.years.step));
+    if let Some(step) = every_step(&pattern.years, &values) {
+        return lang.in_phrase(&lang.every_x_years(step));
     }
 
     // A stepped range such as `2024-5000/2` can match thousands of years, so
@@ -803,6 +804,50 @@ mod tests {
                 false,
             ),
             "Varje minut under var 2:e timme."
+        );
+    }
+
+    #[test]
+    fn test_stepped_lists_with_the_values_of_one_step() {
+        // A list of steps keeps only its last step, so the step is read from
+        // the values: `*/3,*/6` holds the values of `*/3`.
+        assert_eq!(get_description("*/3,*/6 * * * *"), "At every 3 minutes.");
+        assert_eq!(
+            get_description("0 */3,*/6 * * *"),
+            "At minute 0, of every 3 hours."
+        );
+        assert_eq!(
+            get_description("*/10,*/20 0 * * * *"),
+            "At every 10 seconds, minute 0 past every hour."
+        );
+        assert_eq!(
+            get_description("0 0 1 */2,*/4 *"),
+            "At 00:00, on day 1, in every 2 months."
+        );
+        // Lists without a step are still listed.
+        assert_eq!(
+            get_description("0,30 * * * *"),
+            "At minute 0 and 30 past every hour."
+        );
+        // Lists whose values are not those of one step are still listed.
+        assert_eq!(
+            get_description("*/4,*/6 * * * *"),
+            "At minute 0, 4, 6, 8, 12, 16, 18, 20, 24, 28, 30, 32, 36, 40, 42, 44, 48, 52, 54, and 56 past every hour."
+        );
+    }
+
+    #[test]
+    fn test_stepped_lists_that_cover_the_whole_field() {
+        assert_eq!(get_description("*/2,1-59/2 * * * *"), "Every minute.");
+        assert_eq!(get_description("*/2,1-59/2 * * * * *"), "Every second.");
+        assert_eq!(
+            get_description("5 */2,1-23/2 * * *"),
+            "At minute 5 past every hour."
+        );
+        assert_eq!(get_description("0 0 1 */2,2-12/2 *"), "At 00:00, on day 1.");
+        assert_eq!(
+            get_description("0 0 0 1 1 * */2,2-5000/2"),
+            "At 00:00, on day 1, in January."
         );
     }
 
