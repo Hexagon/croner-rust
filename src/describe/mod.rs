@@ -164,7 +164,7 @@ fn describe_time<L: Language>(pattern: &CronPattern, lang: &L) -> String {
     let min_vals = pattern.minutes.get_set_values(ALL_BIT);
     let hour_vals = pattern.hours.get_set_values(ALL_BIT);
 
-    let is_default_seconds = pattern.seconds.step == 1 && sec_vals.len() == 1 && sec_vals[0] == 0;
+    let is_default_seconds = sec_vals.len() == 1 && sec_vals[0] == 0;
     let is_every_second = is_all_set(&pattern.seconds);
 
     // Handle simplest cases first
@@ -181,12 +181,7 @@ fn describe_time<L: Language>(pattern: &CronPattern, lang: &L) -> String {
     }
 
     // Handle specific HH:MM time
-    if !is_every_second
-        && pattern.hours.step == 1
-        && hour_vals.len() == 1
-        && pattern.minutes.step == 1
-        && min_vals.len() == 1
-    {
+    if !is_every_second && hour_vals.len() == 1 && min_vals.len() == 1 {
         let time_str = lang.time_of_day(hour_vals[0], min_vals[0], None);
 
         if !is_default_seconds {
@@ -461,9 +456,16 @@ fn describe_year<L: Language>(pattern: &CronPattern, lang: &L) -> String {
     }
 
     // A stepped range such as `2024-5000/2` can match thousands of years, so
-    // describe it by its first and last year instead of listing them.
-    let step = pattern.years.step;
-    if step > 1 && values.len() >= 3 && values.windows(2).all(|w| w[1] - w[0] == step) {
+    // describe it by its first and last year instead of listing them. The
+    // step is read from the values, since `pattern.years.step` only holds the
+    // step of the last list item (e.g. `2024-5000/2,2024-5000/4`).
+    if pattern.years.step > 1
+        && values.len() >= 3
+        && values
+            .windows(2)
+            .all(|w| w[1] - w[0] == values[1] - values[0])
+    {
+        let step = values[1] - values[0];
         let first = values[0];
         let last = values[values.len() - 1];
         let to = if last + step > pattern.years.max {
@@ -600,6 +602,24 @@ mod tests {
             get_description("0 0 0 1 1 * 2020-2030/5,2027"),
             "At 00:00, on day 1, in January, in year 2020, 2025, 2027, and 2030."
         );
+        // The step is read from the values, not from the last list item.
+        assert_eq!(
+            get_description("0 0 0 1 1 * 2024-5000/2,2024-5000/4"),
+            "At 00:00, on day 1, in January, in every 2 years from 2024."
+        );
+        assert_eq!(
+            get_description("0 0 0 1 1 * 2024-2030/2,2024-2030/4"),
+            "At 00:00, on day 1, in January, in every 2 years from 2024 to 2030."
+        );
+    }
+
+    #[test]
+    fn test_stepped_single_value_time() {
+        // A step larger than the range leaves one value, which is a time of day.
+        assert_eq!(get_description("*/100 12 * * *"), "At 12:00.");
+        assert_eq!(get_description("0 */100 12 * * *"), "At 12:00.");
+        assert_eq!(get_description("*/100 0 12 * * *"), "At 12:00.");
+        assert_eq!(get_description("0 0 */100 * * *"), "At 00:00.");
     }
 
     #[test]
@@ -773,9 +793,9 @@ mod tests {
         );
         assert_eq!(
             get_description("*/60 0 * * * *"),
-            "At second 0, minute 0 past every hour."
+            "At minute 0 past every hour."
         );
-        assert_eq!(get_description("0 */24 * * *"), "At minute 0, of hour 0.");
+        assert_eq!(get_description("0 */24 * * *"), "At 00:00.");
         assert_eq!(get_description("0 0 * */13 *"), "At 00:00, in January.");
         // The widest step that still gives two values is "every".
         assert_eq!(get_description("*/59 * * * *"), "At every 59 minutes.");
