@@ -67,6 +67,49 @@ mod ocps_1_0_tests {
         assert!(cron.is_time_matching(&first_of_month).unwrap());
         assert!(cron.is_time_matching(&a_monday).unwrap());
     }
+
+    #[test]
+    fn test_wildcard_inside_list() {
+        // A wildcard may be one entry of a list, and covers the whole field.
+        assert!(Cron::from_str("*,5 * * * *").is_ok());
+        assert!(Cron::from_str("1-30,* * * * *").is_ok());
+        // Every entry is still validated.
+        assert!(Cron::from_str("*,*,61 * * * *").is_err());
+    }
+
+    #[cfg(feature = "chrono")]
+    #[test]
+    fn chrono_test_leading_wildcard_in_day_list_is_unrestricted() {
+        use chrono::{NaiveDate, Timelike};
+
+        let at = |d: u32| {
+            NaiveDate::from_ymd_opt(2025, 10, d)
+                .unwrap()
+                .and_hms_opt(12, 0, 0)
+                .unwrap()
+        };
+        let (first, monday, tuesday) = (at(1), at(6), at(7));
+
+        let cron = Cron::from_str("*,5 * * * *").unwrap();
+        assert!(cron
+            .is_time_matching(&tuesday.with_minute(17).unwrap())
+            .unwrap());
+
+        // A day field whose first list entry is `*` is unrestricted, so the
+        // other day field decides on its own.
+        for pattern in ["0 12 *,1 * MON", "0 12 ?,1 * MON"] {
+            let cron = Cron::from_str(pattern).unwrap();
+            assert!(cron.is_time_matching(&monday).unwrap(), "{pattern}");
+            assert!(!cron.is_time_matching(&tuesday).unwrap(), "{pattern}");
+        }
+        let cron = Cron::from_str("0 12 1 * *,MON").unwrap();
+        assert!(cron.is_time_matching(&first).unwrap());
+        assert!(!cron.is_time_matching(&monday).unwrap());
+
+        // A `*` later in the list leaves the field restricted, so OR applies.
+        let cron = Cron::from_str("0 12 1,* * MON").unwrap();
+        assert!(cron.is_time_matching(&tuesday).unwrap());
+    }
 }
 
 #[cfg(test)]

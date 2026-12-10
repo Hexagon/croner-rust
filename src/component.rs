@@ -354,6 +354,16 @@ impl CronComponent {
                 ));
             }
 
+            // A wildcard can also be one entry of a list, like `*,5`.
+            if trimmed_part == "*" {
+                self.from_wildcard = true;
+                self.ensure_bitfields();
+                for bits in &mut self.bitfields[self.min as usize..] {
+                    *bits |= ALL_BIT;
+                }
+                continue;
+            }
+
             let mut parsed_part = trimmed_part.to_string();
 
             if parsed_part.contains('/') {
