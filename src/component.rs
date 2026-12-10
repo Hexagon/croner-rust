@@ -348,6 +348,19 @@ impl CronComponent {
         for part in field.split(',') {
             let trimmed_part = part.trim();
             if trimmed_part.is_empty() {
+                // Like `1,`, `,1`, `1,,2`, or an empty day-of-week after `+`.
+                return Err(CronError::ComponentError(
+                    "Empty field or list entry.".to_string(),
+                ));
+            }
+
+            // A wildcard can also be one entry of a list, like `*,5`.
+            if trimmed_part == "*" {
+                self.from_wildcard = true;
+                self.ensure_bitfields();
+                for bits in &mut self.bitfields[self.min as usize..] {
+                    *bits |= ALL_BIT;
+                }
                 continue;
             }
 

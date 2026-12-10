@@ -284,9 +284,11 @@ impl CronParser {
         // Throw at illegal characters
         self.throw_at_illegal_characters(&parts)?;
 
-        // Handle star-dom and star-dow
-        let star_dom = parts.get(3).is_some_and(|&p| p == "*");
-        let star_dow = parts.get(5).is_some_and(|&p| p == "*");
+        // A day field is unrestricted when its first list entry is `*` (OCPS 1.0
+        // section 6.1), so `*,1` is unrestricted but `1,*` is not.
+        let first_is_star = |p: &str| p.split(',').next().is_some_and(|f| f.trim() == "*");
+        let star_dom = parts.get(3).is_some_and(|&p| first_is_star(p));
+        let star_dow = parts.get(5).is_some_and(|&p| first_is_star(p));
 
         // Parse the individual components
         let mut seconds = CronComponent::new(0, 59, NONE_BIT, 0);
