@@ -1691,6 +1691,31 @@ mod tests {
     }
 
     #[test]
+    fn test_empty_list_entry_is_rejected() {
+        // An empty entry used to be skipped. `0 0 * * +` and `0 , * * *` parsed,
+        // but had no values left and never ran, and `0 0 5, * *` was read as `0 0 5 * *`.
+        for expr in [
+            "0 0 * * +",
+            "0 0 1 * +",
+            "0 , * * *",
+            "0 0 5, * *",
+            "0 0 ,5 * *",
+            "5,,6 * * * *",
+            "5, 0 0 * * *",
+            "0 0 * 1, *",
+            "0 0 * * MON,",
+            "0 0 0 1 1 * 2030,",
+        ] {
+            assert!(Cron::from_str(expr).is_err(), "{expr}");
+        }
+
+        // Lists without an empty entry keep working
+        for expr in ["0 0 5,6 * *", "0 0 1 * +MON", "0 0 * * MON,FRI"] {
+            assert!(Cron::from_str(expr).is_ok(), "{expr}");
+        }
+    }
+
+    #[test]
     fn test_specific_and_wildcard_entries() -> Result<(), CronError> {
         let cron = Cron::from_str("15 */2 * 3,5 FRI")?;
         let matching_time = Local.with_ymd_and_hms(2023, 3, 3, 2, 15, 0).unwrap();

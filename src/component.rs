@@ -348,7 +348,10 @@ impl CronComponent {
         for part in field.split(',') {
             let trimmed_part = part.trim();
             if trimmed_part.is_empty() {
-                continue;
+                // Like `1,`, `,1`, `1,,2`, or an empty day-of-week after `+`.
+                return Err(CronError::ComponentError(
+                    "Empty field or list entry.".to_string(),
+                ));
             }
 
             let mut parsed_part = trimmed_part.to_string();
