@@ -11,9 +11,9 @@ use std::str::FromStr;
 #[cfg(feature = "chrono")]
 mod chrono_tests {
     use super::*;
-    use croner::Direction;
     use chrono::{DateTime, TimeZone};
     use chrono_tz::Tz;
+    use croner::Direction;
 
     fn at(tz: &str, y: i32, m: u32, d: u32, h: u32, mi: u32) -> DateTime<Tz> {
         let tz: Tz = tz.parse().expect("known zone");
