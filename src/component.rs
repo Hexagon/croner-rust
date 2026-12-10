@@ -542,6 +542,13 @@ impl CronComponent {
             // Use a slice
             let day_str = &value[..day_pos];
 
+            // `W` ends the entry, so `15W5` is not read as `15W`
+            if day_pos + 1 != value.len() {
+                return Err(CronError::ComponentError(
+                    "W has to be the last character, like 15W or LW.".to_string(),
+                ));
+            }
+
             // Check for "LW" - last weekday of the month
             if day_str.eq_ignore_ascii_case("L") {
                 // CLOSEST_WEEKDAY_BIT as a component-wide feature means "last weekday".

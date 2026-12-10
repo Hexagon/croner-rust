@@ -4,6 +4,7 @@
 
 ### Fixed
 - `describe()` now says "one of" when an AND-combined day-of-week names several weekdays in one part, and no longer joins several days of month and week with an ambiguous "or". With `dom_and_dow`, `0 0 1 * MON,FRI` was "on day 1 (if it is also Monday and Friday)", a day that cannot exist; it is now "(if it is also one of: Monday and Friday)", as it already was for `FRI#L,MON#1`. Without it, `0 0 1,15 * FRI` was "on day 1 and 15 or Friday" and `0 0 1 * MON,FRI` "on day 1 or Monday and Friday"; when either side names more than one day they are now "on day 1 and 15, and on Friday" and "on day 1, and on Monday and Friday". One day on each side still reads "on day 15 or Friday". Matches croner for JavaScript.
+- Text after `W` in the day-of-month field is now a parse error, as in croner for JavaScript. It was dropped, so `0 0 15W5 * *` was read as `0 0 15W * *` and `0 0 LW5 * *` as `0 0 LW * *`. `15W`, `LW` and lists like `1W,15W,LW` work as before.
 
 ## [5.0.2] - 2026-12-10
 
