@@ -329,13 +329,32 @@ fn describe_day<L: Language>(pattern: &CronPattern, lang: &L) -> String {
         return lang.on_phrase(&dow_desc);
     }
 
+    // One part can name several weekdays, "Monday and Friday", and a day is only one of them
+    let mut weekdays = pattern
+        .days_of_week
+        .get_set_values(ALL_BIT)
+        .iter()
+        .map(|v| v % 7)
+        .collect::<Vec<_>>();
+    weekdays.sort_unstable();
+    weekdays.dedup();
+    let several_dow = dow_parts.len() > 1 || weekdays.len() > 1;
+
     if pattern.dom_and_dow {
-        let final_phrase = if dow_parts.len() > 1 {
+        let final_phrase = if several_dow {
             lang.dom_and_dow_if_also_one_of(&dow_desc)
         } else {
             lang.dom_and_dow_if_also(&dow_desc)
         };
         format!("{} {}", lang.on_phrase(&dom_desc), final_phrase)
+    } else if several_dow || dom_item_count(pattern) > 1 {
+        // "on day 1 and 15 or Friday" would read as day 1, or day 15 or Friday
+        format!(
+            "{}, {} {}",
+            lang.on_phrase(&dom_desc),
+            lang.list_conjunction_and(),
+            lang.on_phrase(&dow_desc)
+        )
     } else {
         format!(
             "{} {} {}",
@@ -344,6 +363,14 @@ fn describe_day<L: Language>(pattern: &CronPattern, lang: &L) -> String {
             dow_desc
         )
     }
+}
+
+/// The number of days `describe_dom` lists.
+fn dom_item_count(pattern: &CronPattern) -> usize {
+    pattern.days.get_set_values(ALL_BIT).len()
+        + pattern.days.get_set_values(CLOSEST_WEEKDAY_BIT).len()
+        + usize::from(pattern.days.is_feature_enabled(LAST_BIT))
+        + usize::from(pattern.days.is_feature_enabled(CLOSEST_WEEKDAY_BIT))
 }
 
 fn describe_dom<L: Language>(pattern: &CronPattern, lang: &L) -> String {
@@ -702,6 +729,84 @@ mod tests {
             true,
         );
         assert_eq!(and_desc, "At 00:00, on day 15 (if it is also Friday).");
+    }
+
+    #[test]
+    fn test_dom_or_dow_with_several_days() {
+        assert_eq!(
+            get_description("0 0 1,15 * FRI"),
+            "At 00:00, on day 1 and 15, and on Friday."
+        );
+        assert_eq!(
+            get_description("0 0 1 * MON,FRI"),
+            "At 00:00, on day 1, and on Monday and Friday."
+        );
+        assert_eq!(
+            get_description("0 0 1 * MON-FRI"),
+            "At 00:00, on day 1, and on Monday, Tuesday, Wednesday, Thursday, and Friday."
+        );
+        assert_eq!(
+            get_description("0 0 L,15W * 5L"),
+            "At 00:00, on the last day of the month and the weekday nearest day 15, and on the last Friday of the month."
+        );
+        assert_eq!(
+            get_description("0 0 1,15 MAR FRI#L,MON#1"),
+            "At 00:00, on day 1 and 15, and on the last Friday of the month and the 1st Monday of the month, in March."
+        );
+        assert_eq!(
+            get_description_lang_config(
+                "0 0 1 * MON,FRI",
+                super::lang::swedish::Swedish,
+                Seconds::Optional,
+                Year::Optional,
+                false,
+            ),
+            "Klockan 00:00, på dag 1, och på måndag och fredag."
+        );
+        // One day of each still reads as a plain "or"
+        assert_eq!(
+            get_description("0 0 L * FRI"),
+            "At 00:00, on the last day of the month or Friday."
+        );
+    }
+
+    #[test]
+    fn test_dom_and_dow_with_several_weekdays_in_one_part() {
+        for (pattern, expected) in [
+            (
+                "0 0 1 * MON,FRI",
+                "At 00:00, on day 1 (if it is also one of: Monday and Friday).",
+            ),
+            (
+                "0 0 1 * MON-FRI/2",
+                "At 00:00, on day 1 (if it is also one of: Monday, Wednesday, and Friday).",
+            ),
+            (
+                "0 0 L * SAT,SUN",
+                "At 00:00, on the last day of the month (if it is also one of: Sunday and Saturday).",
+            ),
+        ] {
+            assert_eq!(
+                get_description_lang_config(
+                    pattern,
+                    English,
+                    Seconds::Optional,
+                    Year::Optional,
+                    true,
+                ),
+                expected
+            );
+        }
+        assert_eq!(
+            get_description_lang_config(
+                "0 0 1 * MON,FRI",
+                super::lang::swedish::Swedish,
+                Seconds::Optional,
+                Year::Optional,
+                true,
+            ),
+            "Klockan 00:00, på dag 1 (om det också är en av: måndag och fredag)."
+        );
     }
 
     #[test]
