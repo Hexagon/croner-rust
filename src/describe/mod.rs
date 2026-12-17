@@ -611,6 +611,10 @@ mod tests {
             "At 00:00, on day 1, in January, in every 2 years."
         );
         assert_eq!(
+            get_description("0 0 0 1 1 * */3"),
+            "At 00:00, on day 1, in January, in every 3 years."
+        );
+        assert_eq!(
             get_description("0 0 0 1 1 * 2024-2030/2"),
             "At 00:00, on day 1, in January, in every 2 years from 2024 to 2030."
         );
