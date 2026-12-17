@@ -928,7 +928,7 @@ mod tests {
                 Year::Optional,
                 false,
             ),
-            "Varje minut under var 2:e timme."
+            "Varje minut under var 2:a timme."
         );
     }
 
@@ -1049,25 +1049,47 @@ mod tests {
         );
         assert_eq!(
             swedish("0 0 1 */2 *"),
-            "Klockan 00:00, på dag 1, i var 2:e månad."
+            "Klockan 00:00, på dag 1, i var 2:a månad."
         );
         assert_eq!(
             swedish("0 0 0 1 1 * */2"),
-            "Klockan 00:00, på dag 1, i januari, i var 2:e år."
+            "Klockan 00:00, på dag 1, i januari, i var 2:a år."
         );
         assert_eq!(
             swedish("0 0 0 1 1 * 2025-2031/2"),
-            "Klockan 00:00, på dag 1, i januari, i var 2:e år från 2025 till 2031."
+            "Klockan 00:00, på dag 1, i januari, i var 2:a år från 2025 till 2031."
         );
         assert_eq!(
             swedish("0 0 0 1 1 * 2025-5000/2"),
-            "Klockan 00:00, på dag 1, i januari, i var 2:e år från 2025."
+            "Klockan 00:00, på dag 1, i januari, i var 2:a år från 2025."
         );
         // English output is unchanged
         assert_eq!(
             get_description("0 0 1 */2 *"),
             "At 00:00, on day 1, in every 2 months."
         );
+    }
+
+    // Swedish ordinals: numbers ending in 1 or 2 take ":a", except 11 and 12.
+    #[test]
+    fn test_swedish_step_ordinals() {
+        let swedish = |p: &str| {
+            get_description_lang_config(
+                p,
+                super::lang::swedish::Swedish,
+                Seconds::Optional,
+                Year::Optional,
+                false,
+            )
+        };
+        assert_eq!(swedish("0 */2 * * *"), "Vid minut 0, var 2:a timme.");
+        assert_eq!(swedish("0 */3 * * *"), "Vid minut 0, var 3:e timme.");
+        assert_eq!(swedish("*/21 * * * *"), "Vid var 21:a minut.");
+        assert_eq!(swedish("*/22 * * * *"), "Vid var 22:a minut.");
+        assert_eq!(swedish("*/11 * * * *"), "Vid var 11:e minut.");
+        assert_eq!(swedish("*/12 * * * *"), "Vid var 12:e minut.");
+        assert_eq!(swedish("*/30 * * * * *"), "Vid var 30:e sekund.");
+        assert_eq!(swedish("*/31 * * * * *"), "Vid var 31:a sekund.");
     }
 
     #[test]

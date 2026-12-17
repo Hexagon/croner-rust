@@ -3,6 +3,7 @@
 ## [Unreleased]
 
 ### Fixed
+- The Swedish `describe()` wrote every step ordinal with ":e", so `0 */2 * * *` read "Vid minut 0, var 2:e timme.". Ordinals ending in 1 or 2 now take ":a" (2:a, 21:a, 22:a), except 11:e and 12:e. Ports Hexagon/croner's fix in 11.2.0 ([#107](https://github.com/Hexagon/croner-rust/issues/107)).
 - `describe()` now says "one of" when an AND-combined day-of-week names several weekdays in one part, and no longer joins several days of month and week with an ambiguous "or". With `dom_and_dow`, `0 0 1 * MON,FRI` was "on day 1 (if it is also Monday and Friday)", a day that cannot exist; it is now "(if it is also one of: Monday and Friday)", as it already was for `FRI#L,MON#1`. Without it, `0 0 1,15 * FRI` was "on day 1 and 15 or Friday" and `0 0 1 * MON,FRI` "on day 1 or Monday and Friday"; when either side names more than one day they are now "on day 1 and 15, and on Friday" and "on day 1, and on Monday and Friday". One day on each side still reads "on day 15 or Friday". Matches croner for JavaScript.
 
 ## [5.0.2] - 2026-12-10
