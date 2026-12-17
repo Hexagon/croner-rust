@@ -1601,6 +1601,7 @@ mod tests {
 
     // OCPS 1.2 section 4.4: a wildcard year step expands from an even lower bound, so `*/2` is
     // even years. The year field counts steps from 0, which is not a year itself.
+    #[cfg(feature = "chrono")]
     #[test]
     fn test_wildcard_year_steps_count_from_zero() {
         use chrono::{TimeZone, Utc};
