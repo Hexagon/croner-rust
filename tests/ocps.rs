@@ -161,11 +161,24 @@ mod ocps_1_1_tests {
     }
 
     #[test]
-    #[ignore] // Ignored until @reboot is implemented
+    fn test_midnight_nickname() {
+        let cron = custom_parse("@midnight", false).unwrap();
+        assert_eq!(cron.pattern.to_string().to_uppercase(), "0 0 * * *");
+    }
+
+    #[test]
     fn test_reboot_nickname() {
-        // The parser should accept @reboot without crashing.
-        // A call to find_next_occurrence could then return a specific error if not supported at runtime.
-        assert!(custom_parse("@reboot", false).is_ok());
+        // croner has no startup event, so @reboot is rejected with a clear error
+        // (OCPS 1.1 section 7.2 allows rejecting it where it is unsupported).
+        for pattern in ["@reboot", "  @reboot  "] {
+            match custom_parse(pattern, false) {
+                Err(croner::errors::CronError::InvalidPattern(msg)) => {
+                    assert!(msg.contains("@reboot is not supported"), "{msg}")
+                }
+                other => panic!("{pattern}: expected @reboot error, got {other:?}"),
+            }
+        }
+        assert!(custom_parse("@reboot 0 0 * * *", false).is_err());
     }
 }
 
