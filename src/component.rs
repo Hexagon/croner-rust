@@ -57,6 +57,9 @@ pub struct CronComponent {
     input_offset: u16,       // Offset for numerical representation
     sloppy_ranges: bool,     // Allow sloppy range syntax for backward compatibility
     wrap_ranges: bool,       // Let a range whose end is before its start wrap around, like FRI-MON
+    // Where a wildcard step counts from, when that is below `min`: 0 for the year field, so
+    // `*/2` is even years (OCPS 1.2 section 4.4). `None` counts from `min`.
+    step_origin: Option<u16>,
 }
 
 impl CronComponent {
@@ -109,6 +112,7 @@ impl CronComponent {
             sloppy_ranges: false, // Disabled by default for OCPS/vixie-cron compliance
 
             wrap_ranges: false, // Only the Quartz-style day-of-week field wraps
+            step_origin: None,
         }
     }
 
@@ -151,6 +155,35 @@ impl CronComponent {
     /// as Quartz does for day-of-week ranges like `FRI-MON` or `SAT-SUN` (`7-1`).
     pub(crate) fn set_wrap_ranges(&mut self, wrap: bool) {
         self.wrap_ranges = wrap;
+    }
+
+    /// Counts wildcard steps from `origin` instead of the minimum. The year field counts from 0,
+    /// so that `*/2` is even years and `*/4` leap years (OCPS 1.2 section 4.4); 0 itself is not
+    /// a valid year and is skipped.
+    pub(crate) fn set_step_origin(&mut self, origin: u16) {
+        self.step_origin = Some(origin);
+    }
+
+    /// The first value of a wildcard step: the minimum, or with a step origin, the first
+    /// multiple of the step from the origin that is in the field.
+    fn wildcard_step_start(&self, step: u16) -> Result<u16, CronError> {
+        let min = self.min + self.input_offset;
+        let Some(origin) = self.step_origin.filter(|o| *o < min) else {
+            return Ok(min);
+        };
+        let start =
+            u32::from(origin) + u32::from(min - origin).div_ceil(u32::from(step)) * u32::from(step);
+        u16::try_from(start)
+            .ok()
+            .filter(|s| *s <= self.max)
+            .ok_or_else(|| {
+                CronError::ComponentError("Step is larger than the field's range.".to_string())
+            })
+    }
+
+    /// Where wildcard steps count from, see `set_step_origin`.
+    pub(crate) fn step_origin(&self) -> Option<u16> {
+        self.step_origin
     }
 
     /// The lowest and highest values a pattern can write for this component.
@@ -648,7 +681,7 @@ impl CronComponent {
 
         let (start, end) = if range_part == "*" {
             self.from_wildcard = true;
-            (self.min + self.input_offset, self.max)
+            (self.wildcard_step_start(step)?, self.max)
         } else if range_part.contains('-') {
             let bounds: Vec<&str> = range_part.split('-').collect();
             if bounds.len() != 2 {
@@ -669,7 +702,7 @@ impl CronComponent {
             if self.sloppy_ranges {
                 // In sloppy mode, treat /10 as */10
                 self.from_wildcard = true;
-                (self.min + self.input_offset, self.max)
+                (self.wildcard_step_start(step)?, self.max)
             } else {
                 return Err(CronError::ComponentError(
                     format!("Invalid step syntax: omitting the starting point like \"/{0}\" is not allowed. Use \"*/{0}\" for wildcard steps or \"X-Y/{0}\" for range steps.", step_str)

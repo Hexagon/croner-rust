@@ -147,15 +147,25 @@ fn is_all_set(component: &CronComponent) -> bool {
 /// the field, like `*/100` for minutes, gives one value only. N is read from
 /// the values, since a list such as `*/3,*/6` keeps only its last step.
 fn every_step(component: &CronComponent, vals: &[u16]) -> Option<u16> {
-    if component.step <= 1 || vals.len() < 2 || vals[0] != component.min {
+    if component.step <= 1 || vals.len() < 2 {
         return None;
     }
     let step = vals[1] - vals[0];
-    let is_every = step > 1
+    if step <= 1 {
+        return None;
+    }
+    // `*/N` starts at the minimum, or for the year field at the first multiple of N
+    let start = match component.step_origin() {
+        Some(origin) if origin < component.min => {
+            origin + (component.min - origin).div_ceil(step) * step
+        }
+        _ => component.min,
+    };
+    let is_every = vals[0] == start
         && vals
             .iter()
             .copied()
-            .eq((component.min..=component.max).step_by(step as usize));
+            .eq((start..=component.max).step_by(step as usize));
     is_every.then_some(step)
 }
 
@@ -971,7 +981,7 @@ mod tests {
         );
         assert_eq!(get_description("0 0 1 */2,2-12/2 *"), "At 00:00, on day 1.");
         assert_eq!(
-            get_description("0 0 0 1 1 * */2,2-5000/2"),
+            get_description("0 0 0 1 1 * */2,1-5000/2"),
             "At 00:00, on day 1, in January."
         );
     }
