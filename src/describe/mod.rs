@@ -148,7 +148,11 @@ fn is_all_set(component: &CronComponent) -> bool {
 /// but other values, so they are described by their values. A step wider than
 /// the field, like `*/100` for minutes, gives one value only. N is read from
 /// the values, since a list such as `*/3,*/6` keeps only its last step.
-fn every_step(component: &CronComponent, vals: &[u16]) -> Option<u16> {
+/// Seconds, minutes, hours and months wrap around to their start, so a step is
+/// only "every N" there when it divides the field: `*/21` minutes runs at 0,
+/// 21 and 42, and the gap from 42 to the next 0 is 18 minutes, so its values
+/// are listed. Years do not wrap.
+fn every_step(component: &CronComponent, vals: &[u16], wraps: bool) -> Option<u16> {
     if component.step <= 1 || vals.len() < 2 {
         return None;
     }
@@ -168,7 +172,8 @@ fn every_step(component: &CronComponent, vals: &[u16]) -> Option<u16> {
             .iter()
             .copied()
             .eq((start..=component.max).step_by(step as usize));
-    is_every.then_some(step)
+    let divides = !wraps || (component.max - component.min + 1) % step == 0;
+    (is_every && divides).then_some(step)
 }
 
 fn describe_time<L: Language>(pattern: &CronPattern, lang: &L) -> String {
@@ -187,7 +192,7 @@ fn describe_time<L: Language>(pattern: &CronPattern, lang: &L) -> String {
         return lang.every_minute().to_string();
     }
     if is_default_seconds && is_all_set(&pattern.hours) {
-        if let Some(step) = every_step(&pattern.minutes, &min_vals) {
+        if let Some(step) = every_step(&pattern.minutes, &min_vals, true) {
             return lang.at_phrase(&lang.every_x_minutes(step));
         }
     }
@@ -197,7 +202,7 @@ fn describe_time<L: Language>(pattern: &CronPattern, lang: &L) -> String {
         let time_str = lang.time_of_day(hour_vals[0], min_vals[0], None);
 
         if !is_default_seconds {
-            if let Some(step) = every_step(&pattern.seconds, &sec_vals) {
+            if let Some(step) = every_step(&pattern.seconds, &sec_vals, true) {
                 return lang.at_time_and_every_x_seconds(&time_str, step);
             }
             if sec_vals.len() == 1 {
@@ -215,7 +220,7 @@ fn describe_time<L: Language>(pattern: &CronPattern, lang: &L) -> String {
     // Special case: "* 0 * * *" -> "Every minute past hour 0"
     // When minutes are all set (wildcard) and hours are specific (not all set)
     if is_default_seconds && is_all_set(&pattern.minutes) && !is_all_set(&pattern.hours) {
-        if let Some(step) = every_step(&pattern.hours, &hour_vals) {
+        if let Some(step) = every_step(&pattern.hours, &hour_vals, true) {
             return lang.every_past_every_x_hours_phrase(lang.every_minute(), step);
         }
         let hour_desc = lang.past_hour_phrase(&format_number_list(&hour_vals, lang));
@@ -225,7 +230,7 @@ fn describe_time<L: Language>(pattern: &CronPattern, lang: &L) -> String {
     // Special case: "* * 0 * * *" -> "Every second past hour 0"
     // When seconds and minutes are all set (wildcard) and hours are specific (not all set)
     if is_every_second && is_all_set(&pattern.minutes) && !is_all_set(&pattern.hours) {
-        if let Some(step) = every_step(&pattern.hours, &hour_vals) {
+        if let Some(step) = every_step(&pattern.hours, &hour_vals, true) {
             return lang.every_past_every_x_hours_phrase(lang.every_second_phrase(), step);
         }
         let hour_desc = lang.past_hour_phrase(&format_number_list(&hour_vals, lang));
@@ -238,14 +243,14 @@ fn describe_time<L: Language>(pattern: &CronPattern, lang: &L) -> String {
     if is_every_second {
         parts.push(lang.every_second_phrase().to_string());
     } else if !is_default_seconds {
-        if let Some(step) = every_step(&pattern.seconds, &sec_vals) {
+        if let Some(step) = every_step(&pattern.seconds, &sec_vals, true) {
             parts.push(lang.every_x_seconds(step));
         } else {
             parts.push(lang.second_phrase(&format_number_list(&sec_vals, lang)));
         }
     }
 
-    if let Some(step) = every_step(&pattern.minutes, &min_vals) {
+    if let Some(step) = every_step(&pattern.minutes, &min_vals, true) {
         parts.push(lang.every_x_minutes(step));
     } else if !is_all_set(&pattern.minutes) {
         let min_desc = lang.minute_phrase(&format_number_list(&min_vals, lang));
@@ -257,7 +262,7 @@ fn describe_time<L: Language>(pattern: &CronPattern, lang: &L) -> String {
     }
 
     if !is_all_set(&pattern.hours) {
-        if let Some(step) = every_step(&pattern.hours, &hour_vals) {
+        if let Some(step) = every_step(&pattern.hours, &hour_vals, true) {
             parts.push(lang.every_x_hours(step));
         } else {
             parts.push(lang.hour_phrase(&format_number_list(&hour_vals, lang)));
@@ -473,7 +478,7 @@ fn describe_month<L: Language>(pattern: &CronPattern, lang: &L) -> String {
     let month_names = lang.month_names();
 
     let values = pattern.months.get_set_values(ALL_BIT);
-    if let Some(step) = every_step(&pattern.months, &values) {
+    if let Some(step) = every_step(&pattern.months, &values, true) {
         return lang.in_phrase(&lang.every_x_months(step));
     }
 
@@ -490,7 +495,7 @@ fn describe_year<L: Language>(pattern: &CronPattern, lang: &L) -> String {
     }
 
     let values = pattern.years.get_set_values(ALL_BIT);
-    if let Some(step) = every_step(&pattern.years, &values) {
+    if let Some(step) = every_step(&pattern.years, &values, false) {
         return lang.in_phrase(&lang.every_x_years(step));
     }
 
@@ -954,11 +959,46 @@ mod tests {
         );
         assert_eq!(get_description("0 */24 * * *"), "At 00:00.");
         assert_eq!(get_description("0 0 * */13 *"), "At 00:00, in January.");
-        // The widest step that still gives two values is "every".
-        assert_eq!(get_description("*/59 * * * *"), "At every 59 minutes.");
+        // A step that gives two values but does not divide the field lists them.
+        assert_eq!(
+            get_description("*/59 * * * *"),
+            "At minute 0 and 59 past every hour."
+        );
         assert_eq!(
             get_description("0 0 1 */11 *"),
-            "At 00:00, on day 1, in every 11 months."
+            "At 00:00, on day 1, in January and December."
+        );
+        assert_eq!(get_description("*/30 * * * *"), "At every 30 minutes.");
+    }
+
+    #[test]
+    fn test_steps_that_do_not_divide_the_field() {
+        // `*/21` minutes runs at 0, 21 and 42, and the gap from :42 to the next
+        // :00 is 18 minutes, so it is not "every 21 minutes".
+        assert_eq!(
+            get_description("*/21 * * * *"),
+            "At minute 0, 21, and 42 past every hour."
+        );
+        assert_eq!(
+            get_description("*/7 * * * * *"),
+            "At second 0, 7, 14, 21, 28, 35, 42, 49, and 56."
+        );
+        assert_eq!(
+            get_description("0 */5 * * *"),
+            "At minute 0, of hour 0, 5, 10, 15, and 20."
+        );
+        assert_eq!(
+            get_description("0 0 1 */5 *"),
+            "At 00:00, on day 1, in January, June, and November."
+        );
+        // Steps that divide the field are still "every".
+        assert_eq!(
+            get_description("0 */6 * * *"),
+            "At minute 0, of every 6 hours."
+        );
+        assert_eq!(
+            get_description("0 0 1 */3 *"),
+            "At 00:00, on day 1, in every 3 months."
         );
     }
 
@@ -1136,12 +1176,42 @@ mod tests {
         };
         assert_eq!(swedish("0 */2 * * *"), "Vid minut 0, var 2:a timme.");
         assert_eq!(swedish("0 */3 * * *"), "Vid minut 0, var 3:e timme.");
-        assert_eq!(swedish("*/21 * * * *"), "Vid var 21:a minut.");
-        assert_eq!(swedish("*/22 * * * *"), "Vid var 22:a minut.");
-        assert_eq!(swedish("*/11 * * * *"), "Vid var 11:e minut.");
         assert_eq!(swedish("*/12 * * * *"), "Vid var 12:e minut.");
         assert_eq!(swedish("*/30 * * * * *"), "Vid var 30:e sekund.");
-        assert_eq!(swedish("*/31 * * * * *"), "Vid var 31:a sekund.");
+        // Steps that do not divide minutes or seconds list their values, so
+        // the ordinals 11, 21, 22 and 31 are checked on years, which do not wrap.
+        assert_eq!(
+            swedish("0 0 0 1 1 * */11"),
+            "Klockan 00:00, på dag 1, i januari, i var 11:e år."
+        );
+        assert_eq!(
+            swedish("0 0 0 1 1 * */21"),
+            "Klockan 00:00, på dag 1, i januari, i var 21:a år."
+        );
+        assert_eq!(
+            swedish("0 0 0 1 1 * */22"),
+            "Klockan 00:00, på dag 1, i januari, i var 22:a år."
+        );
+        assert_eq!(
+            swedish("0 0 0 1 1 * */31"),
+            "Klockan 00:00, på dag 1, i januari, i var 31:a år."
+        );
+        assert_eq!(
+            swedish("*/21 * * * *"),
+            "Vid minut 0, 21 och 42 över varje heltimme."
+        );
+        assert_eq!(
+            swedish("*/11 * * * *"),
+            "Vid minut 0, 11, 22, 33, 44 och 55 över varje heltimme."
+        );
+        assert_eq!(
+            swedish("*/7 * * * * *"),
+            "Vid sekund 0, 7, 14, 21, 28, 35, 42, 49 och 56."
+        );
+        assert_eq!(
+            swedish("0 */5 * * *"),
+            "Vid minut 0, timme 0, 5, 10, 15 och 20."
+        );
     }
 
     #[test]
