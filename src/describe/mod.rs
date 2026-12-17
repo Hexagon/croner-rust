@@ -45,6 +45,8 @@ pub trait Language {
 
     fn list_conjunction_and(&self) -> &'static str;
     fn list_conjunction_or(&self) -> &'static str;
+    /// Joins the last item of a list of three or more, written right after the
+    /// item before it: ", and" gives "a, b, and c", " och" gives "a, b och c".
     fn list_conjunction_and_comma(&self) -> &'static str;
 
     fn day_of_week_names(&self) -> [&'static str; 7];
@@ -272,9 +274,9 @@ fn format_text_list<L: Language>(items: Vec<String>, lang: &L) -> String {
             if let Some(last) = items.last() {
                 let front = &items[..items.len() - 1];
                 format!(
-                    "{}, {} {}",
+                    "{}{} {}",
                     front.join(", "),
-                    lang.list_conjunction_and(),
+                    lang.list_conjunction_and_comma(),
                     last
                 )
             } else {
@@ -806,6 +808,42 @@ mod tests {
                 true,
             ),
             "Klockan 00:00, på dag 1 (om det också är en av: måndag och fredag)."
+        );
+    }
+
+    #[test]
+    fn test_swedish_lists_and_day_phrases() {
+        let swedish = |p: &str| {
+            get_description_lang_config(
+                p,
+                super::lang::swedish::Swedish,
+                Seconds::Optional,
+                Year::Optional,
+                false,
+            )
+        };
+        // No comma before "och" in a list of three or more
+        assert_eq!(
+            swedish("0 8,12,18 * * *"),
+            "Vid minut 0, timme 8, 12 och 18."
+        );
+        assert_eq!(
+            swedish("0 0 * * MON,WED,FRI"),
+            "Klockan 00:00, på måndag, onsdag och fredag."
+        );
+        // W is the nearest working day (vardag), not any day of the week
+        assert_eq!(
+            swedish("0 0 15W * *"),
+            "Klockan 00:00, på vardagen närmast dag 15."
+        );
+        assert_eq!(
+            swedish("0 0 * * FRI#2"),
+            "Klockan 00:00, på andra fredag i månaden."
+        );
+        // English keeps its serial comma
+        assert_eq!(
+            get_description("0 8,12,18 * * *"),
+            "At minute 0, of hour 8, 12, and 18."
         );
     }
 
