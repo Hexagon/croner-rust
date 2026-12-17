@@ -488,7 +488,7 @@ For detailed usage and API documentation, visit
 ## Time and Calendar System
 
 Croner uses the `chrono` crate, which operates on a **proleptic Gregorian calendar**. This means it treats all dates, historical or future, as if the Gregorian calendar has always been in effect. Consequently, it does not account for historical calendar reforms (e.g., skipped days during the 1582 Gregorian adoption) and will iterate through all dates uniformly.
-For stability and practical use, Croner supports dates from **year 1 AD/CE** up to the beginning of **year 5000**, preventing searches that are too far into the past or future.
+For stability and practical use, Croner supports dates from **year 1 AD/CE** up to the beginning of **year 5000**, preventing searches that are too far into the past or future. Wildcard steps in the year field count from year 0, as if the range started there, so `*/2` matches even years and `*/4` leap years, as OCPS 1.2 requires (an even lower bound). Use a range for odd years: `1971-2199/2`.
 
 ### Daylight Saving Time (DST) Handling
 

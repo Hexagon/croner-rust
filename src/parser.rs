@@ -327,6 +327,7 @@ impl CronParser {
             0,
         ); // Placeholder, real limits are i32
         years.set_sloppy_ranges(self.sloppy_ranges);
+        years.set_step_origin(0);
         years.parse(parts[6])?;
 
         // Handle conversion of 7 to 0 for day_of_week if necessary
@@ -1596,5 +1597,38 @@ mod tests {
                 .unwrap_or_else(|e| panic!("{pattern}: {e}"));
             assert_eq!(cron.pattern.pattern, expected, "{pattern}");
         }
+    }
+
+    // OCPS 1.2 section 4.4: a wildcard year step expands from an even lower bound, so `*/2` is
+    // even years. The year field counts steps from 0, which is not a year itself.
+    #[cfg(feature = "chrono")]
+    #[test]
+    fn test_wildcard_year_steps_count_from_zero() {
+        use chrono::{TimeZone, Utc};
+        let parser = CronParser::builder().seconds(Seconds::Optional).build();
+        let years = |pattern: &str| -> Vec<i32> {
+            use chrono::Datelike;
+            let cron = parser.parse(pattern).unwrap();
+            let start = Utc.with_ymd_and_hms(2025, 6, 1, 0, 0, 0).unwrap();
+            cron.iter_after(start).take(3).map(|d| d.year()).collect()
+        };
+        assert_eq!(years("0 0 0 1 1 * */2"), vec![2026, 2028, 2030]);
+        assert_eq!(years("0 0 0 1 1 * */4"), vec![2028, 2032, 2036]);
+        assert_eq!(years("0 0 0 1 1 * */1"), vec![2026, 2027, 2028]);
+        // An explicit range starts where it says
+        assert_eq!(years("0 0 0 1 1 * 1971-2199/2"), vec![2027, 2029, 2031]);
+        // The last year is the largest step, a larger one matches no year
+        assert_eq!(years("0 0 0 1 1 * */5000"), vec![5000]);
+        assert!(parser.parse("0 0 0 1 1 * */5001").is_err());
+        // With sloppy ranges, /2 is */2
+        let sloppy = CronParser::builder()
+            .seconds(Seconds::Optional)
+            .sloppy_ranges(true)
+            .build();
+        let cron = sloppy.parse("0 0 0 1 1 * /2").unwrap();
+        let next = cron
+            .find_next_occurrence(&Utc.with_ymd_and_hms(2025, 6, 1, 0, 0, 0).unwrap(), false)
+            .unwrap();
+        assert_eq!(next, Utc.with_ymd_and_hms(2026, 1, 1, 0, 0, 0).unwrap());
     }
 }

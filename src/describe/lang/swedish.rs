@@ -6,6 +6,17 @@ use crate::describe::Language;
 #[derive(Default, Clone, Copy)]
 pub struct Swedish;
 
+/// A Swedish ordinal number, "2:a" or "3:e". Numbers ending in 1 or 2 take ":a" (första, andra),
+/// except 11 and 12 (elfte, tolfte).
+fn ordinal(n: u16) -> String {
+    let suffix = if matches!(n % 10, 1 | 2) && !matches!(n % 100, 11 | 12) {
+        "a"
+    } else {
+        "e"
+    };
+    format!("{n}:{suffix}")
+}
+
 impl Language for Swedish {
     fn every_minute(&self) -> &'static str {
         "Varje minut"
@@ -14,23 +25,23 @@ impl Language for Swedish {
         "Varje sekund"
     }
     fn every_x_minutes(&self, s: u16) -> String {
-        format!("var {s}:e minut")
+        format!("var {} minut", ordinal(s))
     }
     fn every_x_seconds(&self, s: u16) -> String {
-        format!("var {s}:e sekund")
+        format!("var {} sekund", ordinal(s))
     }
     fn every_x_hours(&self, s: u16) -> String {
-        format!("var {s}:e timme")
+        format!("var {} timme", ordinal(s))
     }
     fn every_minute_of_every_x_hours(&self, s: u16) -> String {
-        format!("Varje minut, var {s}:e timme")
+        format!("Varje minut, var {} timme", ordinal(s))
     }
 
     fn at_time(&self, time: &str) -> String {
         format!("Klockan {time}")
     }
     fn at_time_and_every_x_seconds(&self, time: &str, step: u16) -> String {
-        format!("Klockan {time}, var {step}:e sekund")
+        format!("Klockan {time}, var {} sekund", ordinal(step))
     }
     fn at_time_at_second(&self, time: &str, second: &str) -> String {
         format!("Klockan {time}, på sekund {second}")
@@ -119,10 +130,10 @@ impl Language for Swedish {
         self.every_past_phrase(every, &self.every_x_hours(step))
     }
     fn every_x_months(&self, step: u16) -> String {
-        format!("var {step}:e månad")
+        format!("var {} månad", ordinal(step))
     }
     fn every_x_years(&self, step: u16) -> String {
-        format!("var {step}:e år")
+        format!("var {} år", ordinal(step))
     }
     fn every_x_years_from(&self, step: u16, from: u16, to: Option<u16>) -> String {
         match to {
