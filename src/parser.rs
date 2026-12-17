@@ -178,6 +178,14 @@ impl CronParser {
             return Err(CronError::EmptyPattern);
         }
 
+        // OCPS 1.1: @reboot is an event, not a time, and croner has no startup
+        // event to run it on, so reject it with a clear error.
+        if pattern == "@REBOOT" {
+            return Err(CronError::InvalidPattern(
+                "@reboot is not supported: it is an event, not a time. Run the job at application startup instead.".to_string(),
+            ));
+        }
+
         // Handle @nicknames
         if pattern.contains('@') {
             pattern = Self::handle_nicknames(
@@ -411,7 +419,7 @@ impl CronParser {
             p if eq_ignore_case(p, "@yearly") || eq_ignore_case(p, "@annually") => "0 0 1 1 *",
             p if eq_ignore_case(p, "@monthly") => "0 0 1 * *",
             p if eq_ignore_case(p, "@weekly") => "0 0 * * SUN",
-            p if eq_ignore_case(p, "@daily") => "0 0 * * *",
+            p if eq_ignore_case(p, "@daily") || eq_ignore_case(p, "@midnight") => "0 0 * * *",
             p if eq_ignore_case(p, "@hourly") => "0 * * * *",
             _ => pattern,
         };

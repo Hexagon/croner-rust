@@ -1,13 +1,16 @@
 # Changelog
 
-## [Unreleased]
+## [5.1.0] - 2026-12-17
 
-The year-step change moves existing schedules, so release this as a minor version.
+The year-step change moves existing schedules, so this is a minor version.
 
 ### Changed
-- **Behavior change:** a wildcard step in the year field counted from year 1, so `*/2` matched odd years and `*/4` the years after leap years. OCPS 1.2 (section 4.4) requires wildcard year steps to expand from an even lower bound, so `*/2` matches even years, as in croner for JavaScript, croner-py and croner-cpp. Steps now count from year 0 (which is not a year itself), and a step larger than the year range is an error instead of matching only year 1 To keep odd years, write a range such as `1971-5000/2` ([#109](https://github.com/Hexagon/croner-rust/issues/109)).
+- **Behavior change:** a wildcard step in the year field counted from year 1, so `*/2` matched odd years and `*/4` the years after leap years. OCPS 1.2 (section 4.4) requires wildcard year steps to expand from an even lower bound, so `*/2` matches even years, as in croner for JavaScript, croner-py and croner-cpp. Steps now count from year 0 (which is not a year itself), and a step larger than the year range is an error instead of matching only year 1. To keep odd years, write a range such as `1971-5000/2` ([#109](https://github.com/Hexagon/croner-rust/issues/109)).
+- `format_text_list` in `describe()` now ends lists of three or more with `Language::list_conjunction_and_comma`, which was never called before. A custom `Language` should return the text written right after the second-to-last item, with its leading comma or space (English ", and", Swedish " och").
 
 ### Fixed
+- `@midnight` is now accepted as an alias for `@daily` (`0 0 * * *`), as OCPS 1.1 requires and as croner for JavaScript, croner-py, croner-dotnet and croner-cpp do.
+- `@reboot` is now rejected with a clear error ("@reboot is not supported: it is an event, not a time. ...") instead of "Pattern must have between 5 and 7 fields.", as in the other croner implementations.
 - The Swedish `describe()` wrote every step ordinal with ":e", so `0 */2 * * *` read "Vid minut 0, var 2:e timme.". Ordinals ending in 1 or 2 now take ":a" (2:a, 21:a, 22:a), except 11:e and 12:e. Ports Hexagon/croner's fix in 11.2.0 ([#107](https://github.com/Hexagon/croner-rust/issues/107)).
 - `describe()` now says "one of" when an AND-combined day-of-week names several weekdays in one part, and no longer joins several days of month and week with an ambiguous "or". With `dom_and_dow`, `0 0 1 * MON,FRI` was "on day 1 (if it is also Monday and Friday)", a day that cannot exist; it is now "(if it is also one of: Monday and Friday)", as it already was for `FRI#L,MON#1`. Without it, `0 0 1,15 * FRI` was "on day 1 and 15 or Friday" and `0 0 1 * MON,FRI` "on day 1 or Monday and Friday"; when either side names more than one day they are now "on day 1 and 15, and on Friday" and "on day 1, and on Monday and Friday". One day on each side still reads "on day 15 or Friday". Matches croner for JavaScript.
 - The Swedish `describe()` no longer puts a comma before "och" in a list of three or more ("timme 8, 12, och 18" is now "timme 8, 12 och 18"), calls `15W` "vardagen närmast dag 15" (the nearest working day, it said "veckodagen") and drops the "den" in "den andra fredag i månaden". Lists now end with `Language::list_conjunction_and_comma`, which was never called: English returns ", and" and Swedish now returns " och". Matches croner for JavaScript.

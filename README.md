@@ -326,6 +326,7 @@ It is also possible to use the following "nicknames" as pattern.
 | \@monthly  | Run once a month, ie. "0 0 1 * *". |
 | \@weekly   | Run once a week, ie. "0 0 * * 0".  |
 | \@daily    | Run once a day, ie.  "0 0 * * *".  |
+| \@midnight | Run once a day, ie.  "0 0 * * *".  |
 | \@hourly   | Run once an hour, ie. "0 * * * *". |
 
 ### Configuration
