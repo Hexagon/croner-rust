@@ -80,7 +80,7 @@ impl Language for Swedish {
         "sista dagen i månaden"
     }
     fn the_weekday_nearest_day(&self, day: &str) -> String {
-        format!("veckodagen närmast dag {day}")
+        format!("vardagen närmast dag {day}")
     }
     fn the_last_weekday_of_the_month(&self, day: &str) -> String {
         format!("sista {day} i månaden")
@@ -95,7 +95,7 @@ impl Language for Swedish {
             5 => "femte",
             _ => "", // Should not happen with cron's # specifier
         };
-        format!("den {ordinal} {day} i månaden")
+        format!("{ordinal} {day} i månaden")
     }
 
     fn dom_and_dow_if_also(&self, dow: &str) -> String {
@@ -112,7 +112,7 @@ impl Language for Swedish {
         "eller"
     }
     fn list_conjunction_and_comma(&self) -> &'static str {
-        "och"
+        " och"
     } // Oxford comma is not used in Swedish
 
     fn day_of_week_names(&self) -> [&'static str; 7] {
