@@ -1716,6 +1716,31 @@ mod tests {
     }
 
     #[test]
+    fn test_text_after_w_is_rejected() {
+        // Everything after the `W` used to be dropped, so `15W5` was read as `15W`
+        // and `LW5` as `LW`.
+        for expr in [
+            "0 0 15W5 * *",
+            "0 0 1W1 * *",
+            "0 0 15WW * *",
+            "0 0 LW5 * *",
+            "0 0 LWW * *",
+        ] {
+            assert!(Cron::from_str(expr).is_err(), "{expr}");
+        }
+
+        // `W` and `LW` keep working on their own and in a list
+        for expr in [
+            "0 0 15W * *",
+            "0 0 LW * *",
+            "0 0 1W,15W,LW * *",
+            "0 0 L,LW * *",
+        ] {
+            assert!(Cron::from_str(expr).is_ok(), "{expr}");
+        }
+    }
+
+    #[test]
     fn test_specific_and_wildcard_entries() -> Result<(), CronError> {
         let cron = Cron::from_str("15 */2 * 3,5 FRI")?;
         let matching_time = Local.with_ymd_and_hms(2023, 3, 3, 2, 15, 0).unwrap();
