@@ -1,6 +1,6 @@
 # Changelog
 
-## [Unreleased]
+## [5.1.1] - 2026-12-22
 
 ### Fixed
 - `describe()` called a step that does not divide its field a constant interval: `*/21` minutes was "At every 21 minutes." although the job runs at minutes 0, 21 and 42, so the gap from :42 to the next :00 is 18 minutes. Such steps for seconds, minutes, hours and months now list the values, "At minute 0, 21, and 42 past every hour.", and `*/59` minutes is "At minute 0 and 59 past every hour.". Year steps are unchanged. Matches croner for JavaScript ([#114](https://github.com/Hexagon/croner-rust/issues/114)).
