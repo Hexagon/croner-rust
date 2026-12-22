@@ -535,12 +535,12 @@ impl CronComponent {
     }
 
     fn get_nth_bit(value: &str) -> Result<u8, CronError> {
-        // If value ends with 'L', we set the LAST_BIT and exit early
-        if value.ends_with('L') {
-            return Ok(LAST_BIT);
-        }
-        if let Some(nth_pos) = value.find('#') {
-            let nth = value[nth_pos + 1..]
+        if let Some((_, nth)) = value.split_once('#') {
+            // Only a lone `L` means last, so `5#2L` is not read as `5#L`
+            if nth == "L" {
+                return Ok(LAST_BIT);
+            }
+            let nth = nth
                 .parse::<u8>()
                 .map_err(|_| CronError::ComponentError("Invalid nth specifier.".to_string()))?;
 

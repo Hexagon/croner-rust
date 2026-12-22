@@ -1741,6 +1741,38 @@ mod tests {
     }
 
     #[test]
+    fn test_text_between_weekday_and_l_is_rejected() {
+        // Anything ending in `L` used to be read as the last weekday, so `5#2L`
+        // and `5LL` were both read as `5L`.
+        for expr in [
+            "0 0 * * 5#2L",
+            "0 0 * * 5#9L",
+            "0 0 * * 5LL",
+            "0 0 * * 5#LL",
+            "0 0 * * 5#2#L",
+            "0 0 * * FRI#2L",
+            "0 0 * * FRILL",
+            "0 0 * * 1,5#2L",
+            "0 0 * * 1-5#2L",
+            "0 0 * * 1-5/2#2L",
+        ] {
+            assert!(Cron::from_str(expr).is_err(), "{expr}");
+        }
+
+        // `L` right after the weekday or the `#` keeps working
+        for expr in [
+            "0 0 * * 5L",
+            "0 0 * * 5#L",
+            "0 0 * * FRIL",
+            "0 0 * * 1#2,5#L",
+            "0 0 * * 1-5#L",
+            "0 0 * * 1-5/2#L",
+        ] {
+            assert!(Cron::from_str(expr).is_ok(), "{expr}");
+        }
+    }
+
+    #[test]
     fn test_specific_and_wildcard_entries() -> Result<(), CronError> {
         let cron = Cron::from_str("15 */2 * 3,5 FRI")?;
         let matching_time = Local.with_ymd_and_hms(2023, 3, 3, 2, 15, 0).unwrap();

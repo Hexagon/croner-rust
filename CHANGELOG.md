@@ -1,5 +1,10 @@
 # Changelog
 
+## [Unreleased]
+
+### Fixed
+- A day-of-week entry with text between the weekday and a final `L` is now a parse error, as in croner for JavaScript. The text was dropped, so `0 0 * * 5#2L` and `0 0 * * 5LL` were both read as `0 0 * * 5L`. `5L`, `5#L`, `FRIL` and ranges like `1-5#L` work as before ([#117](https://github.com/Hexagon/croner-rust/issues/117)).
+
 ## [5.1.1] - 2026-12-22
 
 ### Fixed
