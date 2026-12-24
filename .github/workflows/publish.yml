@@ -41,3 +41,11 @@ jobs:
         run: cargo publish
         env:
           CARGO_REGISTRY_TOKEN: ${{ secrets.CRATES_TOKEN }}
+
+  release-notes:
+    name: Release notes
+    if: github.ref_type == 'tag'
+    needs: publish
+    permissions:
+      contents: write
+    uses: ./.github/workflows/release-notes.yml
