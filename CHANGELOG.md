@@ -1,5 +1,10 @@
 # Changelog
 
+## [Unreleased]
+
+### Fixed
+- `L` without `#` is now accepted after a weekday range or step, as in croner for JavaScript. `5L` was read as `5#L`, but `0 0 * * 5-6L` and `0 0 * * MON-FRIL` failed with "Invalid end of range." and `0 0 * * 1-5/2L` with "Invalid step.". They now mean the same as `5-6#L`, `MON-FRI#L` and `1-5/2#L`, which already worked ([#121](https://github.com/Hexagon/croner-rust/issues/121)).
+
 ## [5.1.2] - 2026-12-23
 
 ### Fixed
