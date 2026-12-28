@@ -755,4 +755,62 @@ mod ocps_1_4_tests {
         assert!(cron.pattern.minutes.is_bit_set(10, 1).unwrap());
         assert!(cron.pattern.minutes.is_bit_set(50, 1).unwrap());
     }
+
+    #[test]
+    fn test_sloppy_weekday_step_stops_at_saturday() {
+        // 7 is another name for Sunday. A numeric-prefix step runs to 6, as in croner for
+        // JavaScript, so `5/2` is Friday only and `1/3` is Monday and Thursday.
+        let parser = CronParser::builder().sloppy_ranges(true).build();
+        for (pattern, days) in [
+            ("0 0 * * 5/2", vec![5]),
+            ("0 0 * * 1/3", vec![1, 4]),
+            ("0 0 * * 0/2", vec![0, 2, 4, 6]),
+        ] {
+            let cron = parser.parse(pattern).unwrap();
+            for day in 0..=6 {
+                assert_eq!(
+                    cron.pattern.days_of_week.is_bit_set(day, 1).unwrap(),
+                    days.contains(&day),
+                    "{pattern}: day {day}"
+                );
+            }
+        }
+
+        // `7/2` starts at Sunday, so it still matches Sunday.
+        let cron = parser.parse("0 0 * * 7/2").unwrap();
+        assert!(cron.pattern.days_of_week.is_bit_set(0, 1).unwrap());
+
+        // With Quartz numbering (1 = Sunday, 7 = Saturday), 7 is its own day and stays.
+        let quartz = CronParser::builder()
+            .sloppy_ranges(true)
+            .alternative_weekdays(true)
+            .build();
+        let cron = quartz.parse("0 0 0 * * 5/2").unwrap();
+        assert!(cron.pattern.days_of_week.is_bit_set(4, 1).unwrap()); // THU
+        assert!(cron.pattern.days_of_week.is_bit_set(6, 1).unwrap()); // SAT
+    }
+
+    #[cfg(feature = "chrono")]
+    #[test]
+    fn test_sloppy_last_weekday_step_stops_at_saturday() {
+        // The last-weekday forms from #122 get the same days: the last Friday only.
+        let parser = CronParser::builder().sloppy_ranges(true).build();
+        use chrono::TimeZone;
+        let start = chrono::Utc.with_ymd_and_hms(2024, 3, 1, 0, 0, 0).unwrap();
+        for pattern in ["0 0 * * 5/2#L", "0 0 * * 5/2L"] {
+            let cron = parser.parse(pattern).unwrap();
+            let first = cron.find_next_occurrence(&start, false).unwrap();
+            let second = cron.find_next_occurrence(&first, false).unwrap();
+            assert_eq!(
+                first,
+                chrono::Utc.with_ymd_and_hms(2024, 3, 29, 0, 0, 0).unwrap(),
+                "{pattern}"
+            );
+            assert_eq!(
+                second,
+                chrono::Utc.with_ymd_and_hms(2024, 4, 26, 0, 0, 0).unwrap(),
+                "{pattern}"
+            );
+        }
+    }
 }

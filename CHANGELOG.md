@@ -4,6 +4,7 @@
 
 ### Fixed
 - `L` without `#` is now accepted after a weekday range or step, as in croner for JavaScript. `5L` was read as `5#L`, but `0 0 * * 5-6L` and `0 0 * * MON-FRIL` failed with "Invalid end of range." and `0 0 * * 1-5/2L` with "Invalid step.". They now mean the same as `5-6#L`, `MON-FRI#L` and `1-5/2#L`, which already worked ([#121](https://github.com/Hexagon/croner-rust/issues/121)).
+- With `sloppy_ranges`, a day-of-week step from a number now stops at Saturday (6), as in croner for JavaScript. 7 is another name for Sunday, so `0 0 * * 5/2` matched Friday and Sunday, and `5/2#L` and `5/2L` matched the last Friday and the last Sunday. They now match Friday only. `*/2` and patterns with `alternative_weekdays`, where 7 is Saturday, do not change ([#123](https://github.com/Hexagon/croner-rust/issues/123)).
 
 ## [5.1.2] - 2026-12-23
 
