@@ -399,6 +399,16 @@ impl CronComponent {
 
             let mut parsed_part = trimmed_part.to_string();
 
+            // In day-of-week, a final 'L' without '#' is short for '#L', also after
+            // a range or a step: "5L", "1-5L", "1-5/2L"
+            if self.is_feature_allowed(NTH_ALL)
+                && parsed_part.len() > 1
+                && parsed_part.ends_with('L')
+                && !parsed_part.contains('#')
+            {
+                parsed_part.insert(parsed_part.len() - 1, '#');
+            }
+
             if parsed_part.contains('/') {
                 self.handle_stepping(&parsed_part)?;
             } else if parsed_part.contains('-') {
@@ -417,11 +427,6 @@ impl CronComponent {
                 // Handle "L" for the last bit
                 self.enable_feature(LAST_BIT)?;
             } else {
-                // If 'L' is contained without '#', like "5L", add the missing '#'
-                if parsed_part.ends_with('L') && !parsed_part.contains('#') {
-                    parsed_part = parsed_part.replace('L', "#L");
-                }
-
                 // If '#' is contained in the number, require feature NTH_ALL to be set
                 if parsed_part.contains('#') && !self.is_feature_allowed(NTH_ALL) {
                     return Err(CronError::ComponentError(

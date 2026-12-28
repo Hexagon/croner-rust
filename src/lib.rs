@@ -1773,6 +1773,49 @@ mod tests {
     }
 
     #[test]
+    fn test_l_after_weekday_range_or_step() -> Result<(), CronError> {
+        // `L` without `#` used to work after a single weekday only: `5L` was read as
+        // `5#L`, but `5-6L` and `1-5/2L` were parse errors.
+        let start = Local.with_ymd_and_hms(2024, 3, 1, 0, 0, 0).unwrap();
+        for (expr, days) in [
+            // The last Friday and Saturday of March, then April
+            ("0 0 * * 5-6L", vec![(3, 29), (3, 30), (4, 26), (4, 27)]),
+            ("0 0 * * FRI-SATL", vec![(3, 29), (3, 30), (4, 26), (4, 27)]),
+            ("0 0 * * 6-7L", vec![(3, 30), (3, 31), (4, 27), (4, 28)]),
+            ("0 0 * * 1-5/2L", vec![(3, 25), (3, 27), (3, 29), (4, 24)]),
+            ("0 0 * * */3L", vec![(3, 27), (3, 30), (3, 31), (4, 24)]),
+            ("0 0 * * 1#1,5-6L", vec![(3, 4), (3, 29), (3, 30), (4, 1)]),
+        ] {
+            let runs: Vec<_> = Cron::from_str(expr)?
+                .iter_from(start, Direction::Forward)
+                .take(4)
+                .map(|run| (run.month(), run.day()))
+                .collect();
+            assert_eq!(runs, days, "{expr}");
+        }
+
+        // A bare `L` keeps its own error
+        let err = Cron::from_str("0 0 * * L").unwrap_err().to_string();
+        assert!(err.contains("must follow a weekday"), "{err}");
+
+        // `L` still has to end the entry, and day-of-month has no last weekday
+        for expr in [
+            "0 0 * * 5-6LL",
+            "0 0 * * 5L-6",
+            "0 0 * * 5L-6L",
+            "0 0 * * 1-5L/2",
+            "0 0 * * *L",
+            "0 0 5L * *",
+            "0 0 1-5L * *",
+            "0 0 1-5/2L * *",
+        ] {
+            assert!(Cron::from_str(expr).is_err(), "{expr}");
+        }
+
+        Ok(())
+    }
+
+    #[test]
     fn test_specific_and_wildcard_entries() -> Result<(), CronError> {
         let cron = Cron::from_str("15 */2 * 3,5 FRI")?;
         let matching_time = Local.with_ymd_and_hms(2023, 3, 3, 2, 15, 0).unwrap();
