@@ -60,6 +60,9 @@ pub struct CronComponent {
     // Where a wildcard step counts from, when that is below `min`: 0 for the year field, so
     // `*/2` is even years (OCPS 1.2 section 4.4). `None` counts from `min`.
     step_origin: Option<u16>,
+    // The last value of a sloppy single-number step like `5/2`, when that is below `max`: 6 for
+    // the day-of-week field, where 7 is another name for Sunday. `None` runs to `max`.
+    sloppy_step_end: Option<u16>,
 }
 
 impl CronComponent {
@@ -113,6 +116,7 @@ impl CronComponent {
 
             wrap_ranges: false, // Only the Quartz-style day-of-week field wraps
             step_origin: None,
+            sloppy_step_end: None,
         }
     }
 
@@ -179,6 +183,13 @@ impl CronComponent {
             .ok_or_else(|| {
                 CronError::ComponentError("Step is larger than the field's range.".to_string())
             })
+    }
+
+    /// Stops a sloppy single-number step like `5/2` at `end`, not at `max`. The day-of-week
+    /// field uses 6, so that `5/2` is Friday only, as in croner for JavaScript: 7 is another
+    /// name for Sunday.
+    pub(crate) fn set_sloppy_step_end(&mut self, end: u16) {
+        self.sloppy_step_end = Some(end);
     }
 
     /// Where wildcard steps count from, see `set_step_origin`.
@@ -727,7 +738,11 @@ impl CronComponent {
                 let single_start = range_part
                     .parse::<u16>()
                     .map_err(|_| CronError::ComponentError("Invalid start.".to_string()))?;
-                (single_start, self.max)
+                (
+                    single_start,
+                    self.sloppy_step_end
+                        .map_or(self.max, |end| end.max(single_start)),
+                )
             } else {
                 // Strict mode: not allowed per OCPS/vixie/cronie standards
                 return Err(CronError::ComponentError(

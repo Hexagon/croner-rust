@@ -323,6 +323,9 @@ impl CronParser {
             CronComponent::new(0, 7, LAST_BIT | NTH_ALL, 0)
         };
         days_of_week.set_sloppy_ranges(self.sloppy_ranges);
+        if !self.alternative_weekdays {
+            days_of_week.set_sloppy_step_end(6);
+        }
         // Quartz wraps day-of-week ranges around the week, so SAT-SUN (7-1)
         // is Saturday and Sunday, and FRI-MON (6-2) is Friday to Monday.
         days_of_week.set_wrap_ranges(self.alternative_weekdays);
