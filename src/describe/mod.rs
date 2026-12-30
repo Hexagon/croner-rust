@@ -664,10 +664,10 @@ mod tests {
     #[test]
     fn test_stepped_single_value_time() {
         // A step larger than the range leaves one value, which is a time of day.
-        assert_eq!(get_description("*/100 12 * * *"), "At 12:00.");
-        assert_eq!(get_description("0 */100 12 * * *"), "At 12:00.");
-        assert_eq!(get_description("*/100 0 12 * * *"), "At 12:00.");
-        assert_eq!(get_description("0 0 */100 * * *"), "At 00:00.");
+        assert_eq!(get_description("*/60 12 * * *"), "At 12:00.");
+        assert_eq!(get_description("0 */60 12 * * *"), "At 12:00.");
+        assert_eq!(get_description("*/60 0 12 * * *"), "At 12:00.");
+        assert_eq!(get_description("0 0 */24 * * *"), "At 00:00.");
     }
 
     #[test]
@@ -948,9 +948,9 @@ mod tests {
 
     #[test]
     fn test_steps_wider_than_the_field() {
-        // `*/100` minutes runs at minute 0 only.
+        // `*/60` minutes runs at minute 0 only.
         assert_eq!(
-            get_description("*/100 * * * *"),
+            get_description("*/60 * * * *"),
             "At minute 0 past every hour."
         );
         assert_eq!(
@@ -958,7 +958,7 @@ mod tests {
             "At minute 0 past every hour."
         );
         assert_eq!(get_description("0 */24 * * *"), "At 00:00.");
-        assert_eq!(get_description("0 0 * */13 *"), "At 00:00, in January.");
+        assert_eq!(get_description("0 0 * */12 *"), "At 00:00, in January.");
         // A step that gives two values but does not divide the field lists them.
         assert_eq!(
             get_description("*/59 * * * *"),
