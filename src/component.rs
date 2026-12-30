@@ -702,6 +702,15 @@ impl CronComponent {
             ));
         }
 
+        // A step can be at most the number of values in the field, as in croner for
+        // JavaScript. The year field, the one with a step origin, has its own rule.
+        let max_step = self.max - self.min + 1;
+        if self.step_origin.is_none() && step > max_step {
+            return Err(CronError::ComponentError(format!(
+                "Step cannot be larger than {max_step} in this field."
+            )));
+        }
+
         let (start, end) = if range_part == "*" {
             self.from_wildcard = true;
             (self.wildcard_step_start(step)?, self.max)
