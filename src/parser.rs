@@ -1642,4 +1642,32 @@ mod tests {
             .unwrap();
         assert_eq!(next, Utc.with_ymd_and_hms(2026, 1, 1, 0, 0, 0).unwrap());
     }
+
+    #[test]
+    fn test_step_larger_than_field_is_rejected() {
+        let parser = CronParser::builder().seconds(Seconds::Optional).build();
+        // The largest step of each field is its number of values.
+        for pattern in [
+            "*/60 * * * * *",
+            "* */60 * * * *",
+            "* * */24 * * *",
+            "* * * */31 * *",
+            "* * * * */12 *",
+            "* * * * * */8",
+            "0-10/60 * * * *",
+        ] {
+            assert!(parser.parse(pattern).is_ok(), "{pattern}");
+        }
+        for pattern in [
+            "*/61 * * * * *",
+            "* */61 * * * *",
+            "* * */25 * * *",
+            "* * * */32 * *",
+            "* * * * */13 *",
+            "* * * * * */9",
+            "0-10/61 * * * *",
+        ] {
+            assert!(parser.parse(pattern).is_err(), "{pattern}");
+        }
+    }
 }

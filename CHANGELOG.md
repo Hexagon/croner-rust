@@ -1,5 +1,10 @@
 # Changelog
 
+## [Unreleased]
+
+### Changed
+- **Behavior change:** a step larger than the number of values in its field is now a parse error, as in croner for JavaScript. The largest steps are 60 for seconds and minutes, 24 for hours, 31 for day of month, 12 for months and 8 for day of week. `*/70 * * * *` was accepted and ran at minute 0 only. The year field keeps its own limit.
+
 ## [5.1.3] - 2026-12-28
 
 ### Fixed
