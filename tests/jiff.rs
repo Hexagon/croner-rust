@@ -394,3 +394,19 @@ mod parity {
         }
     }
 }
+
+#[test]
+fn previous_returns_the_run_in_the_second_the_search_starts_in() -> Result<(), CronError> {
+    let cron = Cron::from_str("0 12 * * *")?;
+    let noon = zoned(&stockholm(), 2024, 6, 15, 12, 0, 0);
+    let now = noon
+        .checked_add(jiff::SignedDuration::from_millis(500))
+        .expect("half a second later");
+
+    assert_eq!(cron.find_previous_occurrence(&now, false)?, noon);
+    assert_eq!(
+        cron.find_previous_occurrence(&noon, false)?,
+        zoned(&stockholm(), 2024, 6, 14, 12, 0, 0)
+    );
+    Ok(())
+}
