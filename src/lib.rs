@@ -343,6 +343,9 @@ impl Cron {
     }
 
     /// Finds the previous occurrence of a scheduled time that matches the cron pattern.
+    ///
+    /// Unless `inclusive` is `true`, the result is before `start_time`. A run at 12:00:00 is
+    /// before a `start_time` of 12:00:00.5, so it is returned.
     pub fn find_previous_occurrence<T: CronDateTime>(
         &self,
         start_time: &T,
@@ -409,7 +412,8 @@ impl Cron {
 
     /// Walks the wall clock from `origin` in `direction` until it reaches a
     /// time that matches the pattern. An exclusive walk first steps off
-    /// `origin`'s wall clock second.
+    /// `origin`'s wall clock second, unless it goes backward from a time with
+    /// sub-seconds: the start of that second is already behind `origin`.
     ///
     /// `origin` supplies the time zone, and an ambiguous match picks between
     /// its two instants by order against it. A walk that finds no match on
@@ -422,7 +426,7 @@ impl Cron {
         fixed_time: bool,
     ) -> Result<T, CronError> {
         let mut cursor = Cursor::new(origin);
-        if !inclusive {
+        if !inclusive && (direction == Direction::Forward || Self::is_whole_second(origin)?) {
             cursor = cursor
                 .checked_add_seconds(direction.step())
                 .ok_or(CronError::InvalidTime)?;
@@ -595,6 +599,21 @@ impl Cron {
                 }
             }
         }
+    }
+
+    /// Whether `instant` is the start of its wall clock second.
+    ///
+    /// [`CivilDateTime`] drops sub-seconds, so resolving the wall clock time
+    /// again gives back `instant` only if it had none.
+    fn is_whole_second<T: CronDateTime>(instant: &T) -> Result<bool, CronError> {
+        Ok(match instant.resolve_civil(instant.to_civil())? {
+            Resolution::Single(dt) => dt.cmp_instant(instant).is_eq(),
+            Resolution::Ambiguous(earlier, later) => {
+                earlier.cmp_instant(instant).is_eq() || later.cmp_instant(instant).is_eq()
+            }
+            // A real instant is never in a gap.
+            Resolution::Gap => true,
+        })
     }
 
     /// Finds the first wall clock time past the gap that `in_gap` lies in,
