@@ -3,7 +3,7 @@
 ## [Unreleased]
 
 ### Fixed
-- `find_previous_occurrence` and `iter_before` no longer skip a run in the second the search starts in when the start time has a fraction of a second, as `Utc::now()` does. At 12:00:00.5, the previous run of `0 12 * * *` was yesterday's; it is now today's at 12:00:00. A start at exactly 12:00:00 still gives yesterday's run. Matches croner for JavaScript ([#127](https://github.com/Hexagon/croner-rust/issues/127)).
+- `find_previous_occurrence` and `iter_before` no longer skip a run in the second the search starts in when the start time has a fraction of a second, as `Utc::now()` does. At 12:00:00.5, the previous run of `0 12 * * *` was yesterday's; it is now today's at 12:00:00. A start at exactly 12:00:00 still gives yesterday's run. Matches croner for JavaScript ([#127](https://github.com/Hexagon/croner-rust/issues/127), fixed in [#128](https://github.com/Hexagon/croner-rust/pull/128) by @bardrop).
 
 ## [5.1.3] - 2026-12-28
 
